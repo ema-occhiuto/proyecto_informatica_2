@@ -56,7 +56,7 @@ String mensajeEstado="Esperando vehiculo...";
 String detalleEstado="Sistema disponible";
 color colorEstado=verde;
 int tiempoEstado=0;
-final int DURACION_ESTADO=5000;
+int DURACION_ESTADO=5000;
 
 
 
@@ -114,7 +114,9 @@ void draw() {
   //MOSTRAMOS LOS BOTONES ADMINISTRATIVOSD
   dibujarBotones();
   
+  //MANEJO DE ESTADOS DEL SISTEMA
   dibujarEstadoSistema();
+  restablecerEstado();
     }
   }
 }
@@ -947,11 +949,12 @@ if(!registrado){
 }
 else{
   println("Usuario registrado correctamente");
+  
+  autorizarIngreso();//Esta funcion va a ejecutar automaticamente el ingreso al estacionamiento
 
   nombreRegistro = "";
   uidRegistro = "";
   creditosRegistro = "";
-  uidRecibido="";
 
   mostrandoRegistro = false;//Aca salimos de la interface del registro de usuarios
   campoActivo = 0;
@@ -978,6 +981,7 @@ if(!creditoCargado){
 else{
   println("Creditos cargados correctamente");
   
+  autorizarIngreso();
   
   uidCargarCreditos="";
   nombreCargarCreditos="";
