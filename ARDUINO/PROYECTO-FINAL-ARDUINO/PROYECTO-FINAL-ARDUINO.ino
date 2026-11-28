@@ -18,27 +18,14 @@ PantallaLCD pantalla(0x27, 16, 2);
 // DISTANCIA MAXIMA PARA DETECTAR UN VEHICULO
 const float DISTANCIA_MAX = 10.0;
 
-//TIEMPO MAX DE CIERRE DE BARRERA
-const unsigned long TIEMPO_CIERRE=2000;//3 segundos
-
-unsigned long tiempoPaso=0;
-unsigned long tiempoBuzzer=0;
-
 //TIEMPO QUE MOSTRAMOS EL ERROR POR LCD
 const unsigned long TIEMPO_ERROR=3000;
-const unsigned long TIEMPO_ERROR_ESTACIONAMIENTO=5000;
 //INSTRANTE EN EL QUE OCURRIO EL ERROR
 unsigned long tiempoError=0;
 
-//VARIABLES DE CONFIRMACION
-bool vehiculoDetectado=false;
-bool esperandoRespuesta=false;
-bool esperandoPaso=false;
-bool cierrePendiente=false;
-bool errorActivo=false;
-bool errorActivoEstacionamiento=false;
-bool esperandoSalida=false;
+//MANEJO DEL BUZZER
 bool buzzerSonando=false;
+unsigned long tiempoBuzzer=0;
 //------------------------------------------------
 //MENSAJE DE PROCESSING
 enum EstadoRespuesta{
@@ -56,8 +43,8 @@ EstadoRespuesta respuestaProcessing=SIN_RESPUESTA;
 
 //DATOS DEL USUARIO AUTORIZADO
 String nombreAutorizado="";
-int CreditosRestantes=0;
-int plazaAsignada=0;
+String CreditosRestantes="";
+String plazaAsignada="";
 //-------------------------------------------------
 
 //ESTADOS DEL ESTACIONAMIENTO
@@ -74,7 +61,6 @@ EstadoSistema estadoActual=ESPERANDO_VEHICULO;
 
 //SENTIDO DE CIRCULACION
 enum SentidoCirculacion{
-
   SIN_SENTIDO,
   INGRESO,
   SALIDA
@@ -120,11 +106,11 @@ if(estadoActual==ESPERANDO_VEHICULO){
 
   //GENERAMOS UNA MEDICION CON EL SENSOR DE ENTRADA
   sensorEntrada.generarMedicion();
-  float distancia=sensorEntrada.leerMedicion();//Guardamos el dato con la presicion del calculo Newton-Raphson
+  float distanciaEntrada=sensorEntrada.leerMedicion();//Guardamos el dato con la presicion del calculo Newton-Raphson
 
 
   //VERIFICAMOS SI HAY UN VEHICULO INGRESANDO
-  if(distancia>0 && distancia<=DISTANCIA_MAX){
+  if(distanciaEntrada>0 && distanciaEntrada<=DISTANCIA_MAX){
       
       //ACTUALIZAMOS ESTADO DEL SISTEMA
       sentidoActual=INGRESO;
@@ -136,23 +122,23 @@ if(estadoActual==ESPERANDO_VEHICULO){
 
       //MEDIMOS EL SENSOR DE SALIDA
       sensorPaso.generarMedicion();
-      float distanicaPaso=sensorPaso.leerMedicion();
+      float distanciaPaso=sensorPaso.leerMedicion();
 
       //VERIFICAMOS SI HAY UN VEHICULO SALIENDO
-      if(distanciaPaso>0 && distanciaPaso<DISTANCIA_MAX){
+      if(distanciaPaso>0 && distanciaPaso<=DISTANCIA_MAX){
 
         //ACTUALIZAMOS ESTADO DEL SISTEMA
         sentidoActual=SALIDA;
         estadoActual=ESPERANDO_TARJETA;
 
-        pantalla.mostrarMensaje("Auto saliendo", "Acerque su tarjeta");
+        pantalla.mostrarMensaje("Auto saliendo", "Acerque tarjeta");
       }
     }
 }
 
 
 //SI HAY VEHICULO, ESPERAMOS LA TARJETA RFID
-if(estadoActual=ESPERANDO_TARJETA && rfid.hayTarjeta()){
+if(estadoActual==ESPERANDO_TARJETA && rfid.hayTarjeta()){
     
     String uid=rfid.obtenerUID();
 
@@ -179,11 +165,12 @@ estadoActual=ESPERANDO_RESPUESTA;
 //RECIBIMOS LOS DATOS DE PROCESSING
   recibirDatosProcessing();
 
+
 //INGRESO AUTORIZADO POR PROCESSING
 if(estadoActual==ESPERANDO_RESPUESTA && sentidoActual==INGRESO && respuestaProcessing==AUTORIZADO){
 
 //MOSTRAMOS LOS DATOS EN EL LCD
-pantalla.mostrarMensaje(nombreAutorizado,"Plaza: "+String(plazaAsignada));
+pantalla.mostrarMensaje(nombreAutorizado,"Cred:"+CreditosRestantes+" Plaza:"+plazaAsignada);
 
 //CONTROLAMOS LOS LEDS
 verde.encender();
@@ -201,13 +188,12 @@ respuestaProcessing=SIN_RESPUESTA;
 estadoActual=ESPERANDO_PASO;
 }
 
+
 //SALIDA AUTORIZADA POR PROCESSING
-if(estadoActual==ESPERANDO_RESPUESTA &&
-   sentidoActual==SALIDA &&
-   respuestaProcessing==AUTORIZAR_SALIDA){
+if(estadoActual==ESPERANDO_RESPUESTA &&sentidoActual==SALIDA && respuestaProcessing==AUTORIZAR_SALIDA){
 
   //MOSTRAMOS MENSAJE EN EL LCD
-  pantalla.mostrarMensaje("Salida autorizada","Puede salir");
+  pantalla.mostrarMensaje("Salida permitida","Puede salir");
 
   //CONTROLAMOS LOS LED
   verde.encender();
@@ -226,16 +212,11 @@ if(estadoActual==ESPERANDO_RESPUESTA &&
   estadoActual=ESPERANDO_PASO;
 }
 
-
-
-
-
-
-
-
-
-  //TARJETA NO REGISTRADA
-  else if(esperandoRespuesta && respuestaProcessing==ERROR_TARJETA){
+//-----------------------------------------------------------
+//POSIBLES ERRORES CON EL USUARIO
+//-----------------------------------------------------------
+//TARJETA NO REGISTRADA
+if(estadoActual==ESPERANDO_RESPUESTA && respuestaProcessing==ERROR_TARJETA){
   
   //MOSTRAMOS POR LCD
   pantalla.mostrarMensaje("ACCESO DENEGADO", "No registrado");
@@ -243,34 +224,38 @@ if(estadoActual==ESPERANDO_RESPUESTA &&
   rojo.encender();
   verde.apagar();
   sonidoRechazado();
-
+  
+  //INICIAMOS EL TEMPORIZADOR
   tiempoError=millis();
-  errorActivo=true;
-
+  
   //LIMPIAMOS RESPUESTA PROCESSING
   respuestaProcessing=SIN_RESPUESTA;
-  esperandoRespuesta=false;
+  
+  //CAMBIAMOS EL ESTADO
+  estadoActual=MOSTRANDO_ERROR;
 }
 
-  //CREDITOS INSUFICIENTES
-  else if(esperandoRespuesta && respuestaProcessing==ERROR_CREDITOS){
+//CREDITOS INSUFICIENTES
+if(estadoActual==ESPERANDO_RESPUESTA && respuestaProcessing==ERROR_CREDITOS){
  
   pantalla.mostrarMensaje("ACCESO DENEGADO", "Sin credito");
 
   rojo.encender();
   verde.apagar();
   sonidoRechazado();
-
+  
+  //INICIAMOS EL TEMPORIZADOR
   tiempoError=millis();
-  errorActivo=true;
 
   //LIMPIAMOS RESPUESTA PROCESSING
   respuestaProcessing=SIN_RESPUESTA;
-  esperandoRespuesta=false;
+
+  //CAMBIAMOS EL ESTADO
+  estadoActual=MOSTRANDO_ERROR;
 }
 
- //ESTACIONAMIENTO COMPLETO
- else if(esperandoRespuesta && respuestaProcessing==ERROR_COMPLETO){
+//ESTACIONAMIENTO COMPLETO
+if(estadoActual==ESPERANDO_RESPUESTA && respuestaProcessing==ERROR_COMPLETO){
 
  pantalla.mostrarMensaje("ESTACIONAMIENTO", "COMPLETO");
 
@@ -279,100 +264,150 @@ if(estadoActual==ESPERANDO_RESPUESTA &&
  sonidoRechazado();
 
  tiempoError=millis();
- errorActivoEstacionamiento=true;
-
+ 
  //LIMPIAMOS RESPUESTA PROCESSING
  respuestaProcessing=SIN_RESPUESTA;
- esperandoRespuesta=false;
+ estadoActual=MOSTRANDO_ERROR;
+}
+
+//USUARIO YA ESTACIONADO(CUANDO EL USUARIO QUIERE INGRESAR)
+if(estadoActual==ESPERANDO_RESPUESTA && respuestaProcessing==ERROR_ESTACIONADO){
+
+  pantalla.mostrarMensaje("ACCESO DENEGADO","Ya estacionado");
+
+  rojo.encender();
+  verde.apagar();
+  sonidoRechazado();
+
+  tiempoError=millis();
+  
+  //LIMPIAMOS RESPUESTA PROCESSING
+  respuestaProcessing=SIN_RESPUESTA;
+
+  //CAMBIAMOS EL ESTADO
+  estadoActual=MOSTRANDO_ERROR;
 }
 
 
-//verificamos si termino el tiempo de error de creditos y usuario
-if(errorActivo && millis()-tiempoError>=TIEMPO_ERROR){
+//USUARIO NO ESTACIONADO(CUANDO EL USUARIO QUIERE SALIR)
+if(estadoActual==ESPERANDO_RESPUESTA &&
+   respuestaProcessing==ERROR_NO_ESTACIONADO){
 
-rojo.apagar();
+  pantalla.mostrarMensaje("SALIDA DENEGADA","No estacionado");
 
-//VOLVEMOS A SOLICITAR LA TARJETA 
-pantalla.mostrarMensaje("Acerque su", "tarjeta nuevamente");
+  rojo.encender();
+  verde.apagar();
+  sonidoRechazado();
 
-errorActivo=false;//FINALIZAMOS EL ESTADO DE ERROR 
+  tiempoError=millis();
+
+  respuestaProcessing=SIN_RESPUESTA;
+
+  estadoActual=MOSTRANDO_ERROR;
 }
+//------------------------------------------------------------------
+//FINALIZAMOS LOS POSIBLES ERRORES DE USUARIOS
+//------------------------------------------------------------------
 
 
-//VERIFICAMOS SI TERMINO EL TIEMPO ERROR ESTACIONAMIENTO
-if(errorActivoEstacionamiento && millis()-tiempoError>=TIEMPO_ERROR_ESTACIONAMIENTO){
+//VERIFICAMOS SI TERMINO EL TIEMPO DE ERROR
+if(estadoActual==MOSTRANDO_ERROR && millis()-tiempoError>=TIEMPO_ERROR){
 
   rojo.apagar();
 
-  //Mostramos mensaje de bienvenida
-  pantalla.mostrarMensaje("Estacionamiento", "Bienvenidos");
+  //MOSTRAMOS MENSAJE DE BIENVENIDA
+  pantalla.mostrarMensaje("Estacionamiento","Bienvenidos");
 
-  errorActivoEstacionamiento=false;//FINALIZAMOS EL ESTADO DE EEROR ESTACIONAMIENTO
-  vehiculoDetectado=false;
-}
+  //RESTABLECEMOS EL SENTIDO DE CIRCULACION
+  sentidoActual=SIN_SENTIDO;
 
-//ESPERAMOS QUE EL SENSOR PASO DETECTE LA SALIDA
-if(esperandoSalida){
-sensorPaso.generarMedicion();
-
-//Almacenamos valor 
-float distanciaSalida=sensorPaso.leerMedicion();//Guardamos el dato con la presicion del calculo Newton-Raphson
-
-if(distanciaSalida>0 && distanciaSalida<=DISTANCIA_MAX){
-
-  //ABRIMOS LA BARRERA
-  barrera.abrir();
-  verde.encender();
-  sonidoAutorizado();
-
-  pantalla.mostrarMensaje("Salida completa", "Hasta luego...");
-
-  //CONFIRMAMOS LA SALIDA A PROCESSING
-  Serial.println("SALIDA_CONFIRMADA");
-
-  //INICIAMOS EL TEMPORIZADOR DE CIERRE
-  tiempoPaso=millis();
-
-  cierrePendiente=true;
-  esperandoSalida=false;
-}
+  //VOLVEMOS AL ESTADO INICIAL
+  estadoActual=ESPERANDO_VEHICULO;
 }
 
 
-//BUSCAMOS SEGUNDA CONFIRMACION PARA EL INGRESO DEL VEHICULO
-if(esperandoPaso){
+//CONFIRMAMOS EL INGRESO DEL VEHICULO CON EL SENSOR PASO
+if(estadoActual==ESPERANDO_PASO && sentidoActual==INGRESO){
 
 sensorPaso.generarMedicion();
 
 float distanciaPaso=sensorPaso.leerMedicion();///Guardamos el dato con la presicion del calculo Newton-Raphson
 
-//EL VEHICULO COMEINZA A PASAR
+//EL VEHICULO COMIENZA A PASAR
 if(distanciaPaso>0 && distanciaPaso<=DISTANCIA_MAX){//detecta el segundo sensor el vehiculo a esa distancia
 
 //CONFIRMAMOS EL INGRESO A PROCESSING
 Serial.println("INGRESO_CONFIRMADO");
 
-//GUARDAMOS CUANDO SE DETECTO EL SEGUNDO SENSOR
-tiempoPaso=millis();
-
-esperandoPaso=false;
-cierrePendiente=true;
+//CAMBIAMOS EL ESTADO
+estadoActual=CERRANDO_BARRERA;
 }
 }
 
 
-//ESPERAMOS PARA CERRAR LA BARRERA
-if(cierrePendiente && millis()-tiempoPaso>=TIEMPO_CIERRE){
+//CONFIRMAMOS LA SALIDA DEL VEHICULO CON EL SENSOR ENTRADA
+if(estadoActual==ESPERANDO_PASO && sentidoActual==SALIDA){
+sensorEntrada.generarMedicion();
 
-barrera.cerrar();
-verde.apagar();
+//Almacenamos valor 
+float distanciaEntrada=sensorEntrada.leerMedicion();//Guardamos el dato con la presicion del calculo Newton-Raphson
 
-cierrePendiente=false;
-vehiculoDetectado=false;
+if(distanciaEntrada>0 && distanciaEntrada<=DISTANCIA_MAX){
 
-pantalla.mostrarMensaje("Estacionamiento", "Bienvenidos");
+  //CONFIRMAMOS LA SALIDA A PROCESSING
+  Serial.println("SALIDA_CONFIRMADA");
+
+  //CAMBIAMOS EL ESTADO
+  estadoActual=CERRANDO_BARRERA;
+}
 }
 
+//CERRAMOS LA BARRERA DESPUES DEL INGRESO
+if(estadoActual==CERRANDO_BARRERA && sentidoActual==INGRESO){
+
+//COMPROBAMOS QUE EL AUTO SE ALEJO DEL SENSOR 
+sensorPaso.generarMedicion();
+
+float distanciaPaso=sensorPaso.leerMedicion();
+
+ if(distanciaPaso>DISTANCIA_MAX){
+
+  barrera.cerrar();
+  verde.apagar();
+
+  //MOSTRAMOS EL MENSAJE DE BIENVENIDA
+  pantalla.mostrarMensaje("Estacionamiento", "Bienvenidos");
+
+  //CAMBIAMOS EL SENTIDO DE CIRCULACION
+  sentidoActual=SIN_SENTIDO;
+
+  //CAMBIAMOS EL ESTADO
+  estadoActual=ESPERANDO_VEHICULO;
+ }
+}
+
+
+//CERRAMOS LA BARRERA DESPUES DE LA SALIDA
+if(estadoActual==CERRANDO_BARRERA && sentidoActual==SALIDA){
+
+//COMPROBAMOS QUE EL AUTO SE ALEJO DEL SENSOR PASO
+sensorEntrada.generarMedicion();
+
+  float distanciaEntrada=sensorEntrada.leerMedicion();
+
+  if(distanciaEntrada>DISTANCIA_MAX){
+
+    barrera.cerrar();
+
+    verde.apagar();
+
+    pantalla.mostrarMensaje("Estacionamiento","Bienvenidos");
+
+    sentidoActual=SIN_SENTIDO;
+
+    estadoActual=ESPERANDO_VEHICULO;
+  }
+}
 
 //MANEJO DEL TIEMPO DEL BUZZER
 if(buzzerSonando && millis()-tiempoBuzzer>=300){
@@ -403,8 +438,8 @@ if(Serial.available()>0){
   //INGRESO AUTORIZADO
   if(mensaje.startsWith("AUTORIZADO:")){
 
-    int separador1=mensaje.indexOf(':',11)//buscamos el segundo separador despues del separador autorizado(depende el nombre de usuario)
-    int separador2=mensaje.indexOf(':',separador1+11);//buscamos el tercer separador(":")
+    int separador1=mensaje.indexOf(':',11);//buscamos el segundo separador despues del separador autorizado(depende el nombre de usuario)
+    int separador2=mensaje.indexOf(':',separador1+1);//buscamos el tercer separador(":")
 
     //VERIFICAMOS QUE EXISTAN LOS SEPARADORES
     if(separador1!=-1 && separador2!=-1){
@@ -413,11 +448,10 @@ if(Serial.available()>0){
     nombreAutorizado=mensaje.substring(11,separador1);
 
     //EXTRAEMOS LOS CREDITOS RESTANTES 
-    CreditosRestantes=mensaje.substring(separador1+1,separador2).toInt();//con el toInt convertimos el string a un numero int
+    CreditosRestantes=mensaje.substring(separador1+1,separador2);
     
     //EXTRAEMOS LA PLAZA ASIGNADA
-    plazaAsignada=mensaje.substring(separador2+1).toInt();
-
+    plazaAsignada=mensaje.substring(separador2+1);
     //ACTUALIZAMOS RESPUESTA
     respuestaProcessing=AUTORIZADO;
 
