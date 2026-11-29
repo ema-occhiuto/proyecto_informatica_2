@@ -780,7 +780,7 @@ void autorizarSalida(){
   //VERIFICAMOS SI EL USUARIO ESTA ESTACIONADO
   if(plazaSalida==-1){
     println("El usuario no esta estacionado");
-    comunicacion.enviarMensaje("ERROR:NO ESTACIONADO");
+    comunicacion.enviarMensaje("ERROR:NO_ESTACIONADO");
     
     //ACTUALIZAMOS ESTADO
     actualizarEstado("Salida rechazada","Usuario no estacionado",rojo);

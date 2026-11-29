@@ -51,6 +51,7 @@ public int hayLugar(){
   return -1;
 }
 
+
 //VERIFICAMOS SI UNA PLAZA ESPECIFICA ESTA LIBRE
 public boolean plazaLibre(int numeroPlaza){
 
@@ -58,7 +59,7 @@ public boolean plazaLibre(int numeroPlaza){
     return false;
   }
 
-  return plazas[numeroPlaza-1]==null;
+  return plazas[numeroPlaza-1]==null;//devuelve true en el caso que este libre la plaza indicada
 }
 
 
