@@ -40,6 +40,8 @@ enum EstadoRespuesta{
 };
 //ESTADO ACTUAL DE LA RESPUESTA 
 EstadoRespuesta respuestaProcessing=SIN_RESPUESTA;
+//GUARDAMOS EL UTLIMO ERROR
+EstadoRespuesta ultimoError=SIN_RESPUESTA;
 
 //DATOS DEL USUARIO AUTORIZADO
 String nombreAutorizado="";
@@ -54,7 +56,8 @@ enum EstadoSistema{
     ESPERANDO_RESPUESTA,
     ESPERANDO_PASO,
     CERRANDO_BARRERA,
-    MOSTRANDO_ERROR
+    MOSTRANDO_ERROR,
+    ESPERANDO_ADMINISTRACION
 };
 //ESTADO INICIAL DEL SISTEMA
 EstadoSistema estadoActual=ESPERANDO_VEHICULO;
@@ -157,6 +160,7 @@ if(estadoActual==ESPERANDO_TARJETA && rfid.hayTarjeta()){
   }
 }
 
+//MODIFICAMOS EL ESTADO ACTUAL DE ARDUINO
 //ESPERAMOS LA RESPUESTA DE PROCESSING
 estadoActual=ESPERANDO_RESPUESTA;
 }
@@ -228,6 +232,8 @@ if(estadoActual==ESPERANDO_RESPUESTA && respuestaProcessing==ERROR_TARJETA){
   //INICIAMOS EL TEMPORIZADOR
   tiempoError=millis();
   
+  //GUARDAMOS EL ULTIMO ERROR
+  ultimoError=respuestaProcessing;
   //LIMPIAMOS RESPUESTA PROCESSING
   respuestaProcessing=SIN_RESPUESTA;
   
@@ -247,6 +253,8 @@ if(estadoActual==ESPERANDO_RESPUESTA && respuestaProcessing==ERROR_CREDITOS){
   //INICIAMOS EL TEMPORIZADOR
   tiempoError=millis();
 
+  //GUARDAMOS EL ULTIMO ERROR
+  ultimoError=respuestaProcessing;
   //LIMPIAMOS RESPUESTA PROCESSING
   respuestaProcessing=SIN_RESPUESTA;
 
@@ -264,6 +272,9 @@ if(estadoActual==ESPERANDO_RESPUESTA && respuestaProcessing==ERROR_COMPLETO){
  sonidoRechazado();
 
  tiempoError=millis();
+
+ //GUARDAMOS EL ULTIMO ERROR
+ ultimoError=respuestaProcessing;
  
  //LIMPIAMOS RESPUESTA PROCESSING
  respuestaProcessing=SIN_RESPUESTA;
@@ -280,7 +291,8 @@ if(estadoActual==ESPERANDO_RESPUESTA && respuestaProcessing==ERROR_ESTACIONADO){
   sonidoRechazado();
 
   tiempoError=millis();
-  
+
+  ultimoError=respuestaProcessing;
   //LIMPIAMOS RESPUESTA PROCESSING
   respuestaProcessing=SIN_RESPUESTA;
 
@@ -290,8 +302,7 @@ if(estadoActual==ESPERANDO_RESPUESTA && respuestaProcessing==ERROR_ESTACIONADO){
 
 
 //USUARIO NO ESTACIONADO(CUANDO EL USUARIO QUIERE SALIR)
-if(estadoActual==ESPERANDO_RESPUESTA &&
-   respuestaProcessing==ERROR_NO_ESTACIONADO){
+if(estadoActual==ESPERANDO_RESPUESTA && respuestaProcessing==ERROR_NO_ESTACIONADO){
 
   pantalla.mostrarMensaje("SALIDA DENEGADA","No estacionado");
 
@@ -301,6 +312,7 @@ if(estadoActual==ESPERANDO_RESPUESTA &&
 
   tiempoError=millis();
 
+  ultimoError=respuestaProcessing;
   respuestaProcessing=SIN_RESPUESTA;
 
   estadoActual=MOSTRANDO_ERROR;
@@ -314,15 +326,46 @@ if(estadoActual==ESPERANDO_RESPUESTA &&
 if(estadoActual==MOSTRANDO_ERROR && millis()-tiempoError>=TIEMPO_ERROR){
 
   rojo.apagar();
+  
+  //TARJETA NO REGISTRADA
+  if(ultimoError==ERROR_TARJETA){
+   
+   pantalla.mostrarMensaje("Espere por favor", "Registrando...");
 
-  //MOSTRAMOS MENSAJE DE BIENVENIDA
-  pantalla.mostrarMensaje("Estacionamiento","Bienvenidos");
+   //ACTUALIZAMOS ESTADO DE SISTEMA
+   estadoActual=ESPERANDO_ADMINISTRACION;
+  }
+  
+  //CREDITOS INSUFICIENTES
+  else if(ultimoError==ERROR_CREDITOS){
 
-  //RESTABLECEMOS EL SENTIDO DE CIRCULACION
-  sentidoActual=SIN_SENTIDO;
+    pantalla.mostrarMensaje("Espere por favor", "Cargando creditos");
 
-  //VOLVEMOS AL ESTADO INICIAL
-  estadoActual=ESPERANDO_VEHICULO;
+   //ACTUALIZAMOS ESTADO DE SISTEMA
+   estadoActual=ESPERANDO_ADMINISTRACION;
+   }
+
+
+ //RESTO DE LOS ERRORES
+else{
+
+    pantalla.mostrarMensaje("Estacionamiento", "Bienvenidos");
+
+    sentidoActual=SIN_SENTIDO;
+
+    estadoActual=ESPERANDO_VEHICULO;
+  }
+
+  ultimoError=SIN_RESPUESTA;
+}
+
+
+//VERIFICAMOS SI PROCESSING RESPONDIO
+//DESPUES DE UNA OPERACION ADMINISTRATIVA
+if(estadoActual==ESPERANDO_ADMINISTRACION &&
+   respuestaProcessing!=SIN_RESPUESTA){
+
+  estadoActual=ESPERANDO_RESPUESTA;
 }
 
 
@@ -429,11 +472,13 @@ if(Serial.available()>0){
   String mensaje=Serial.readStringUntil('\n');//Recibimos la info que nos llega por puerto serial y la almacenamos
 
   mensaje.trim();
+ 
+  //SI EL ESTADO ACTUAL DE ARDUINO, ES DIFERENTE A LOS 3 ESTADOS, SALIMOS DE LA FUNCION.
+  if(estadoActual!=ESPERANDO_RESPUESTA && estadoActual!=ESPERANDO_ADMINISTRACION && estadoActual!=MOSTRANDO_ERROR){
 
-  //VERIFICAMOS QUE ESTEMOS ESPERANDO UNA RESPUESTA
-  if(estadoActual!=ESPERANDO_RESPUESTA){
-    return;
-  }
+  return;
+}
+
 
   //INGRESO AUTORIZADO
   if(mensaje.startsWith("AUTORIZADO:")){
