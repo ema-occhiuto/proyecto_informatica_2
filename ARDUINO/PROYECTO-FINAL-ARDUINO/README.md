@@ -25,9 +25,13 @@ Se comunica con Processing para recibir las autorizaciones de ingreso y coordina
 | RFID MOSI | D11 |
 | RFID MISO | D12 |
 | RFID SCK | D13 |
+| SENSOR TRIG1| D2 |
+| SENSOR ECHO1| D3 |
 | Servomotor | D4 |
 | LED verde | D5 |
 | LED rojo | D6 |
+| SENSOR2 TRIG2 | D7 |
+| SENSOR2 ECHO2 | D8 |
 | Buzzer | A0 |
 | LCD SDA | A4 |
 | LCD SCL | A5 |
